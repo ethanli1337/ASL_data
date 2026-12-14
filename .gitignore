@@ -6,6 +6,7 @@ dist/
 wheels/
 *.egg-info
 raw_data/
+processed_data/
 
 # Virtual environments
 .venv
