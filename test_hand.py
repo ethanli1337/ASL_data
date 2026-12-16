@@ -1,10 +1,13 @@
 from pathlib import Path 
 import cv2 
 import mediapipe as mp 
+import numpy as np
 
 project_dir = Path(__file__).resolve().parent
 video_dir = project_dir / "raw_data" / "ASL_Citizen" / "videos"
 model_path = project_dir / "models" / "hand_landmarker.task"
+mp_data_dir = project_dir / "mp_data"
+mp_data_dir.mkdir(parents=True, exist_ok=True)
 
 video_path = sorted(video_dir.rglob("*.mp4"))[0]
 print("Video:", video_path.name)
@@ -23,7 +26,7 @@ options = HandLandmarkerOptions(
 cap = cv2.VideoCapture(str(video_path))
 fps = cap.get(cv2.CAP_PROP_FPS)
 frame_index = 0
-
+hand_features=[]
 with HandLandmarker.create_from_options(options) as landmarker:
     while cap.isOpened():
         ret, frame = cap.read()
@@ -52,19 +55,34 @@ with HandLandmarker.create_from_options(options) as landmarker:
 
         )
 
-        for hand_number, hand_landmarks in enumerate(result.hand_landmarks):
-            print(f"\nHand {hand_number + 1}")
+        left_hand = np.zeros(63)
+        right_hand = np.zeros(63)
 
-            for landmark_number, landmark in enumerate(hand_landmarks):
-                print(
-                    f"Landmark {landmark_number}: "
-                    f"x={landmark.x:.4f}, "
-                    f"y={landmark.y:.4f}, "
-                    f"z={landmark.z:.4f}"
-                )
+        for hand_landmarks, handedness in zip(
+            result.hand_landmarks,
+            result.handedness
+        ):  
+            hand_data = []
 
+            for landmark in hand_landmarks:
+                hand_data.extend([
+                    landmark.x,
+                    landmark.y,
+                    landmark.z
+                ])
+
+            hand_label = handedness[0].category_name
+
+            if hand_label == "Left":
+                left_hand = np.array(hand_data)
+            elif hand_label == "Right":
+                right_hand = np.array(hand_data)
+        frame_features = np.concatenate([left_hand,right_hand])
+        hand_features.append(frame_features)
+        
         frame_index += 1 
 
 cap.release()
-
+hand_features = np.array(hand_features)
+np.save(mp_data_dir / "hand_features.npy", hand_features)
 print("Finished hand detection!")
