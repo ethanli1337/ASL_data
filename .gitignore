@@ -7,6 +7,7 @@ wheels/
 *.egg-info
 raw_data/
 processed_data/
+mp_data/
 
 # Virtual environments
 .venv

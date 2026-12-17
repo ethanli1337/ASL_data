@@ -25,7 +25,7 @@ pose = vision.PoseLandmarker.create_from_options(options)
 
 video_path = sorted(video_dir.rglob("*.mp4"))[0]
 
-cap = cv2.VideoCapture(video_path)
+cap = cv2.VideoCapture(str(video_path))
 
 if not cap.isOpened():
     print("Error: Cannot open video")
