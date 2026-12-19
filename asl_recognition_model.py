@@ -91,6 +91,7 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
     X=[]
     y=[]
 
+    
     files = sorted(video_dir.rglob("*.npy"))
 
     for i, file in enumerate(files):
@@ -99,8 +100,9 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
         X.append(torch.tensor(features, dtype=torch.float32))
         y.append(label_map[actions[i]])
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y,
+    lengths = [len(video) for video in X]
+    X_train, X_test, lengths_train, lengths_test, y_train, y_test = train_test_split(
+        X, lengths, y,
         test_size = 0.2,
         random_state = 42,
         # stratify = y
@@ -109,57 +111,59 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
     X_train = pad_sequence(X_train, batch_first = True, padding_value = 0)
     X_test = pad_sequence(X_test, batch_first = True, padding_value = 0)
 
+    lengths_train = torch.tensor(lengths_train, dtype = torch.long)
+    lengths_test = torch.tensor(lengths_test, dtype = torch.long)
+
     y_train = torch.tensor(y_train, dtype = torch.long)
     y_test = torch.tensor(y_test, dtype = torch.long)
 
-    train_dataset = TensorDataset(X_train, y_train)
-    test_dataset = TensorDataset(X_test, y_test)
+    train_dataset = TensorDataset(X_train, lengths_train, y_train)
+    test_dataset = TensorDataset(X_test, lengths_test, y_test)
 
     train_loader = DataLoader(train_dataset, batch_size = 16, shuffle = True)
     test_loader = DataLoader(test_dataset, batch_size = 16, shuffle = False)
     
 
-    # n_features = np.load(X_train[0], mmap_mode='r').shape[1]
-    # model = SimpleLSTM(n_features, len(actions))
-    # optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
-    # loss_fn = nn.CrossEntropyLoss()
+    n_features = X_train.shape[2]
+    model = SimpleLSTM(n_features, len(actions))
+    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
+    loss_fn = nn.CrossEntropyLoss()
     # model_path = f'simple_model_{get_timestamp()}.pt'
-    # best_accuracy = -1.0
+    best_accuracy = -1.0
 
-    # for epoch in range(1, epochs + 1):
-    #     # Train: one pass over the training records
-    #     model.train()
-    #     total_loss, correct, count = 0.0, 0, 0
-    #     for x, lengths, y in train_loader:
-    #         x, y = x.to(DEVICE), y.to(DEVICE)
-    #         logits = model(x, lengths)
-    #         loss = loss_fn(logits, y)
-    #         optimizer.zero_grad()
-    #         loss.backward()
-    #         optimizer.step()
-    #         total_loss += loss.item() * len(y)
-    #         correct += (logits.argmax(dim=1) == y).sum().item()
-    #         count += len(y)
+    for epoch in range(1, epochs + 1):
+        # Train: one pass over the training records
+        model.train()
+        total_loss, correct, count = 0.0, 0, 0
+        for x, lengths, y in train_loader:
+            logits = model(x, lengths)
+            loss = loss_fn(logits, y)
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+            total_loss += loss.item() * len(y)
+            correct += (logits.argmax(dim=1) == y).sum().item()
+            count += len(y)
+        print(epoch)
 
-    #     # Test: accuracy on records the model never trains on
-    #     model.eval()
-    #     test_correct, test_count = 0, 0
-    #     with torch.no_grad():
-    #         for x, lengths, y in test_loader:
-    #             x, y = x.to(DEVICE), y.to(DEVICE)
-    #             test_correct += (model(x, lengths).argmax(dim=1) == y).sum().item()
-    #             test_count += len(y)
-    #     test_accuracy = test_correct / test_count
+        # Test: accuracy on records the model never trains on
+        model.eval()
+        test_correct, test_count = 0, 0
+        with torch.no_grad():
+            for x, lengths, y in test_loader:
+                test_correct += (model(x, lengths).argmax(dim=1) == y).sum().item()
+                test_count += len(y)
+        test_accuracy = test_correct / test_count
 
-    #     print(f'Epoch {epoch}: loss {total_loss / count:.4f}  accuracy {correct / count:.4f}  '
-    #           f'test_accuracy {test_accuracy:.4f}', flush=True)
+        print(f'Epoch {epoch}: loss {total_loss / count:.4f}  accuracy {correct / count:.4f}  '
+              f'test_accuracy {test_accuracy:.4f}', flush=True)
 
-    #     # Keep the epoch with the best test accuracy
-    #     if test_accuracy > best_accuracy:
-    #         best_accuracy = test_accuracy
-    #         torch.save({'model_state': model.state_dict(), 'actions': list(actions),
-    #                     'n_features': n_features}, model_path)
-    #         print(f'  saved {model_path}')
+        # Keep the epoch with the best test accuracy
+        # if test_accuracy > best_accuracy:
+        #     best_accuracy = test_accuracy
+        #     torch.save({'model_state': model.state_dict(), 'actions': list(actions),
+        #                 'n_features': n_features}, model_path)
+        #     print(f'  saved {model_path}')
 
     # print(f'Best test accuracy: {best_accuracy:.4f}, saved in {model_path}')
 
