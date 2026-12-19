@@ -21,6 +21,7 @@ from torch.nn.utils.rnn import pack_padded_sequence
 from torch.utils.data import TensorDataset, DataLoader
 from pathlib import Path
 from torch.nn.utils.rnn import pad_sequence
+from torch.utils.tensorboard import SummaryWriter
 
 # from SignDetect import DEVICE, get_timestamp, load_actions
 # from asl_data.train import KeypointDataset, collate, list_records, split_records
@@ -123,6 +124,7 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
     train_loader = DataLoader(train_dataset, batch_size = 16, shuffle = True)
     test_loader = DataLoader(test_dataset, batch_size = 16, shuffle = False)
     
+    writer = SummaryWriter("runs/asl_lstm")
 
     n_features = X_train.shape[2]
     model = SimpleLSTM(n_features, len(actions))
@@ -144,7 +146,12 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
             total_loss += loss.item() * len(y)
             correct += (logits.argmax(dim=1) == y).sum().item()
             count += len(y)
-        print(epoch)
+
+        train_loss = total_loss / count 
+        train_acc = correct / count
+
+        writer.add_scalar("Training Loss", train_loss, epoch)
+        writer.add_scalar("Training Accuracy", train_acc, epoch)
 
         # Test: accuracy on records the model never trains on
         model.eval()
@@ -164,7 +171,7 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
         #     torch.save({'model_state': model.state_dict(), 'actions': list(actions),
         #                 'n_features': n_features}, model_path)
         #     print(f'  saved {model_path}')
-
+    writer.close()
     # print(f'Best test accuracy: {best_accuracy:.4f}, saved in {model_path}')
 
 
