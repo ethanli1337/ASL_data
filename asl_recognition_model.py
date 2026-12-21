@@ -202,7 +202,7 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
                 "count" : count
             }
             temp_path = checkpoint_path.with_suffix(".tmp")
-            torch.save(checkpoint, checkpoint_path)
+            torch.save(checkpoint, temp_path)
             temp_path.replace(checkpoint_path)
 
         train_loss = total_loss / count 
@@ -248,7 +248,7 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
         }
 
         temp_path = checkpoint_path.with_suffix(".tmp")
-        torch.save(checkpoint, checkpoint_path)
+        torch.save(checkpoint, temp_path)
         temp_path.replace(checkpoint_path)
     writer.close()
     # print(f'Best test accuracy: {best_accuracy:.4f}, saved in {model_path}')
