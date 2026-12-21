@@ -121,7 +121,7 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
     train_dataset = TensorDataset(X_train, lengths_train, y_train)
     test_dataset = TensorDataset(X_test, lengths_test, y_test)
 
-    train_loader = DataLoader(train_dataset, batch_size = 16, shuffle = True)
+    train_loader = DataLoader(train_dataset, batch_size = 16, shuffle = False)
     test_loader = DataLoader(test_dataset, batch_size = 16, shuffle = False)
     
     writer = SummaryWriter("runs/asl_lstm")
@@ -131,13 +131,58 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
     loss_fn = nn.CrossEntropyLoss()
     # model_path = f'simple_model_{get_timestamp()}.pt'
-    best_accuracy = -1.0
+    checkpoint_dir = project_dir / "checkpoints"
+    checkpoint_dir.mkdir(exist_ok=True)
+    checkpoint_path = checkpoint_dir / "latest_checkpoint.pth"
+    best_model_path = checkpoint_dir / "best_model.pth"
 
-    for epoch in range(1, epochs + 1):
+    start_epoch = 1
+    start_batch = 0 
+    best_accuracy = 0.0
+
+    total_loss = 0.0
+    correct = 0
+    count = 0
+
+    if checkpoint_path.exists():
+        checkpoint = torch.load(checkpoint_path)
+        model.load_state_dict(checkpoint["model_state"])
+        optimizer.load_state_dict(checkpoint["optimizer_state"])
+
+        start_epoch = checkpoint["epoch"]
+        start_batch = checkpoint["batch"] + 1
+        best_accuracy = checkpoint["best_accuracy"]
+
+        total_loss = checkpoint["total_loss"]
+        correct = checkpoint["correct"]
+        count = checkpoint["count"]
+
+        
+
+
+    for epoch in range(start_epoch, epochs + 1):
         # Train: one pass over the training records
         model.train()
-        total_loss, correct, count = 0.0, 0, 0
-        for x, lengths, y in train_loader:
+        if start_batch == 0:
+            total_loss, correct, count = 0.0, 0, 0
+
+        generator = torch.Generator()
+        generator.manual_seed(42 + epoch)
+
+        indices = torch.randperm(
+            len(train_dataset),
+            generator = generator
+        ).tolist()
+
+        train_loader = DataLoader(
+            train_dataset,
+            batch_size = batch_size,
+            sampler = indices
+        )
+
+        for batch_idx, (x, lengths, y) in enumerate(train_loader):
+            if epoch == start_epoch and batch_idx < start_batch:
+                continue
             logits = model(x, lengths)
             loss = loss_fn(logits, y)
             optimizer.zero_grad()
@@ -146,6 +191,19 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
             total_loss += loss.item() * len(y)
             correct += (logits.argmax(dim=1) == y).sum().item()
             count += len(y)
+            checkpoint = {
+                "epoch" : epoch,
+                "batch" : batch_idx,
+                "model_state" : model.state_dict(),
+                "optimizer_state" : optimizer.state_dict(),
+                "best_accuracy" : best_accuracy,
+                "total_loss" : total_loss,
+                "correct" : correct,
+                "count" : count
+            }
+            temp_path = checkpoint_path.with_suffix(".tmp")
+            torch.save(checkpoint, checkpoint_path)
+            temp_path.replace(checkpoint_path)
 
         train_loss = total_loss / count 
         train_acc = correct / count
@@ -162,15 +220,36 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
                 test_count += len(y)
         test_accuracy = test_correct / test_count
 
+        if test_accuracy > best_accuracy:
+            best_accuracy = test_accuracy
+
+            torch.save({
+                "model_state": model.state_dict(),
+                "best_accuracy" : best_accuracy,
+                "label_map" : label_map,
+                "n_features" : n_features
+            }, best_model_path)
+
         print(f'Epoch {epoch}: loss {total_loss / count:.4f}  accuracy {correct / count:.4f}  '
               f'test_accuracy {test_accuracy:.4f}', flush=True)
 
-        # Keep the epoch with the best test accuracy
-        # if test_accuracy > best_accuracy:
-        #     best_accuracy = test_accuracy
-        #     torch.save({'model_state': model.state_dict(), 'actions': list(actions),
-        #                 'n_features': n_features}, model_path)
-        #     print(f'  saved {model_path}')
+        start_epoch = epoch + 1
+        start_batch = 0
+
+        checkpoint = {
+            "epoch" : start_epoch,
+            "batch" : -1,
+            "model_state" : model.state_dict(),
+            "optimizer_state" : optimizer.state_dict(),
+            "best_accuracy" : best_accuracy,
+            "total_loss" : 0.0,
+            "correct" : 0,
+            "count" : 0
+        }
+
+        temp_path = checkpoint_path.with_suffix(".tmp")
+        torch.save(checkpoint, checkpoint_path)
+        temp_path.replace(checkpoint_path)
     writer.close()
     # print(f'Best test accuracy: {best_accuracy:.4f}, saved in {model_path}')
 
