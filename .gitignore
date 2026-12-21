@@ -8,6 +8,8 @@ wheels/
 raw_data/
 processed_data/
 mp_data/
+checkpoints/
+runs/
 
 # Virtual environments
 .venv
