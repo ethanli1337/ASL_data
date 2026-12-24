@@ -116,45 +116,45 @@ def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False
     #         break
     # files = sorted(video_dir.rglob("*.npy"))
 
-    # def normalize_to_body(features):
-    #     features = features.copy()
+    def normalize_to_body(features):
+        features = features.copy()
 
-    #     # Extract pose: 33 landmarks, 4 values each
-    #     pose = features[:, 126:258].reshape(-1, 33, 4)
+        # Extract pose: 33 landmarks, 4 values each
+        pose = features[:, 126:258].reshape(-1, 33, 4)
 
-    #     # Get shoulder coordinates (x, y, z)
-    #     left_shoulder = pose[:, 11, :3]
-    #     right_shoulder = pose[:, 12, :3]
+        # Get shoulder coordinates (x, y, z)
+        left_shoulder = pose[:, 11, :3]
+        right_shoulder = pose[:, 12, :3]
 
-    #     # Calculate the center between shoulders
-    #     center = (left_shoulder + right_shoulder) / 2
+        # Calculate the center between shoulders
+        center = (left_shoulder + right_shoulder) / 2
 
-    #     # Calculate shoulder width using x and y
-    #     shoulder_width = np.linalg.norm(
-    #         left_shoulder[:, :2] - right_shoulder[:, :2],
-    #         axis=1
-    #     )
+        # Calculate shoulder width using x and y
+        shoulder_width = np.linalg.norm(
+            left_shoulder[:, :2] - right_shoulder[:, :2],
+            axis=1
+        )
 
-    #     # Prevent division by zero
-    #     shoulder_width = np.maximum(shoulder_width, 1e-6)
+        # Prevent division by zero
+        shoulder_width = np.maximum(shoulder_width, 1e-6)
 
-    #     # Normalize pose coordinates
-    #     pose[:, :, :3] = (
-    #         pose[:, :, :3] - center[:, None, :]
-    #     ) / shoulder_width[:, None, None]
+        # Normalize pose coordinates
+        pose[:, :, :3] = (
+            pose[:, :, :3] - center[:, None, :]
+        ) / shoulder_width[:, None, None]
 
-    #     # Normalize left and right hand coordinates
-    #     hands = features[:, :126].reshape(-1, 2, 21, 3)
+        # Normalize left and right hand coordinates
+        hands = features[:, :126].reshape(-1, 2, 21, 3)
 
-    #     hands = (
-    #         hands - center[:, None, None, :]
-    #     ) / shoulder_width[:, None, None, None]
+        hands = (
+            hands - center[:, None, None, :]
+        ) / shoulder_width[:, None, None, None]
 
-    #     # Put normalized values back into original array
-    #     features[:, 126:258] = pose.reshape(-1, 132)
-    #     features[:, :126] = hands.reshape(-1, 126)
+        # Put normalized values back into original array
+        features[:, 126:258] = pose.reshape(-1, 132)
+        features[:, :126] = hands.reshape(-1, 126)
 
-    #     return features
+        return features
 
     count1 = 0
     i = 0
@@ -165,7 +165,7 @@ def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False
                     files = sorted(subdir.glob("*.npy"))
                     for file in files:
                         features = np.load(file)
-                        # features = normalize_to_body(features)
+                        features = normalize_to_body(features)
                         X.append(torch.tensor(features, dtype=torch.float32))
                         y.append(label_map[actions[i]])
                         i += 1
