@@ -139,16 +139,23 @@ def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False
         shoulder_width = np.maximum(shoulder_width, 1e-6)
 
         # Normalize pose coordinates
-        pose[:, :, :3] = (
-            pose[:, :, :3] - center[:, None, :]
-        ) / shoulder_width[:, None, None]
+        pose_missing = (pose[:,:,:3] == 0).all(axis=-1, keepdims=True)
+        pose[:, :, :3] = np.where(
+            pose_missing,
+            0,
+            (pose[:,:,:3] - center[:,None,:]) / shoulder_width[:, None, None]
+        )
 
         # Normalize left and right hand coordinates
         hands = features[:, :126].reshape(-1, 2, 21, 3)
 
-        hands = (
-            hands - center[:, None, None, :]
-        ) / shoulder_width[:, None, None, None]
+        hand_missing = (hands == 0).all(axis=-1, keepdims=True)
+
+        hands = np.where(
+            hand_missing,
+            0,
+            (hands - center[:, None, None, :]) / shoulder_width[:, None, None, None]
+        )
 
         # Put normalized values back into original array
         features[:, 126:258] = pose.reshape(-1, 132)
