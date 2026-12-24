@@ -37,6 +37,8 @@ class SimpleLSTM(nn.Module):
     """
     def __init__(self, n_features, n_classes):
         super().__init__()
+        self.register_buffer("feature_mean", torch.zeros(n_features))
+        self.register_buffer("feature_std", torch.ones(n_features))
         self.lstm1 = nn.LSTM(n_features, 256, batch_first=True)
         self.lstm2 = nn.LSTM(256, 256, batch_first=True)
         self.lstm3 = nn.LSTM(256, 256, batch_first=True)
@@ -46,6 +48,7 @@ class SimpleLSTM(nn.Module):
         self.relu = nn.ReLU()
 
     def forward(self, x, lengths):
+        x = (x - self.feature_mean) / self.feature_std
         packed = pack_padded_sequence(x, lengths.cpu(), batch_first=True, enforce_sorted=False)
         packed, _ = self.lstm1(packed)
         packed, _ = self.lstm2(packed)
@@ -56,7 +59,7 @@ class SimpleLSTM(nn.Module):
         return self.dense3(x)
 
 
-def train(epochs=50, batch_size=32, learning_rate=0.001):
+def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False):
     actions = []
     load_dotenv()
     # data_path = os.getenv('DATA_PATH')
@@ -77,11 +80,16 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
     video_dir = project_dir / "mp_data"
 
     # get all actions 
+    count1 = 0
     for subdir in sorted(video_dir.iterdir()):
         if subdir.is_dir():
             count = sum(1 for item in subdir.iterdir() if item.is_file())
-            for v in range(count):
-                actions.append(subdir.stem)
+            if count >= 10:
+                for v in range(count):
+                    actions.append(subdir.stem)
+        count1 += 1
+        if count1 == 20:
+            break
 
     actions = [re.sub(r'[\d_]+$','', action).strip() for action in actions]
     actions = [action.replace('7-seedSOUR', 'SOUR') for action in actions]
@@ -92,42 +100,145 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
     X=[]
     y=[]
 
-    
-    files = sorted(video_dir.rglob("*.npy"))
+    # files = []
+    # count1 = 0
+    # i = 0
+    # for subdir in sorted(video_dir.iterdir()):
+    #     if subdir.is_dir():
+    #         files = sorted(subdir.glob("*.npy"))
+    #         for file in files:
+    #             features = np.load(file)
+    #             X.append(torch.tensor(features, dtype=torch.float32))
+    #             y.append(label_map[actions[i]])
+    #             i += 1
+    #     count1 += 1
+    #     if count1 == 20:
+    #         break
+    # files = sorted(video_dir.rglob("*.npy"))
 
-    for i, file in enumerate(files):
-        features = np.load(file)
+    # def normalize_to_body(features):
+    #     features = features.copy()
 
-        X.append(torch.tensor(features, dtype=torch.float32))
-        y.append(label_map[actions[i]])
+    #     # Extract pose: 33 landmarks, 4 values each
+    #     pose = features[:, 126:258].reshape(-1, 33, 4)
 
-    lengths = [len(video) for video in X]
-    X_train, X_test, lengths_train, lengths_test, y_train, y_test = train_test_split(
-        X, lengths, y,
+    #     # Get shoulder coordinates (x, y, z)
+    #     left_shoulder = pose[:, 11, :3]
+    #     right_shoulder = pose[:, 12, :3]
+
+    #     # Calculate the center between shoulders
+    #     center = (left_shoulder + right_shoulder) / 2
+
+    #     # Calculate shoulder width using x and y
+    #     shoulder_width = np.linalg.norm(
+    #         left_shoulder[:, :2] - right_shoulder[:, :2],
+    #         axis=1
+    #     )
+
+    #     # Prevent division by zero
+    #     shoulder_width = np.maximum(shoulder_width, 1e-6)
+
+    #     # Normalize pose coordinates
+    #     pose[:, :, :3] = (
+    #         pose[:, :, :3] - center[:, None, :]
+    #     ) / shoulder_width[:, None, None]
+
+    #     # Normalize left and right hand coordinates
+    #     hands = features[:, :126].reshape(-1, 2, 21, 3)
+
+    #     hands = (
+    #         hands - center[:, None, None, :]
+    #     ) / shoulder_width[:, None, None, None]
+
+    #     # Put normalized values back into original array
+    #     features[:, 126:258] = pose.reshape(-1, 132)
+    #     features[:, :126] = hands.reshape(-1, 126)
+
+    #     return features
+
+    count1 = 0
+    i = 0
+    for subdir in sorted(video_dir.iterdir()):
+            if subdir.is_dir():
+                count = sum(1 for item in subdir.iterdir() if item.is_file())
+                if count >= 10:
+                    files = sorted(subdir.glob("*.npy"))
+                    for file in files:
+                        features = np.load(file)
+                        # features = normalize_to_body(features)
+                        X.append(torch.tensor(features, dtype=torch.float32))
+                        y.append(label_map[actions[i]])
+                        i += 1
+            count1 += 1
+            if count1 == 20:
+                break
+    # for i, file in enumerate(files):
+    #     features = np.load(file)
+
+    #     # action_from_file = file.parent.name
+    #     # action_from_list = actions[i]
+    #     # print(action_from_file, action_from_list)
+    #     X.append(torch.tensor(features, dtype=torch.float32))
+    #     y.append(label_map[actions[i]])
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y,
         test_size = 0.2,
         random_state = 42,
-        # stratify = y
+        stratify = y
     )
 
-    X_train = pad_sequence(X_train, batch_first = True, padding_value = 0)
-    X_test = pad_sequence(X_test, batch_first = True, padding_value = 0)
+    all_frames = torch.cat(X_train, dim=0)
+    feature_mean = all_frames.mean(dim=0)
+    feature_std = all_frames.std(dim=0)
 
-    lengths_train = torch.tensor(lengths_train, dtype = torch.long)
-    lengths_test = torch.tensor(lengths_test, dtype = torch.long)
+    feature_std[feature_std < 1e-8] = 1.0
 
-    y_train = torch.tensor(y_train, dtype = torch.long)
-    y_test = torch.tensor(y_test, dtype = torch.long)
 
-    train_dataset = TensorDataset(X_train, lengths_train, y_train)
-    test_dataset = TensorDataset(X_test, lengths_test, y_test)
+    def collate_fn(batch):
+            videos, labels = zip(*batch)
+    
+            lengths = torch.tensor(
+                [len(video) for video in videos],
+                dtype = torch.long
+            )
+    
+            videos = pad_sequence(
+                videos, 
+                batch_first = True,
+                padding_value = 0
+            )
+    
+            labels = torch.tensor(labels, dtype = torch.long)
+    
+            return videos, lengths, labels
+    
 
-    train_loader = DataLoader(train_dataset, batch_size = 16, shuffle = False)
-    test_loader = DataLoader(test_dataset, batch_size = 16, shuffle = False)
+    class ASLDataset(torch.utils.data.Dataset):
+        def __init__(self, videos, labels):
+            self.videos = videos 
+            self.labels = labels 
+        def __len__(self):
+            return len(self.videos)
+
+        def __getitem__(self, index):
+            return self.videos[index], self.labels[index]
+
+
+    train_dataset = ASLDataset(X_train, y_train)
+    test_dataset = ASLDataset(X_test, y_test)
+
+    train_loader = DataLoader(train_dataset, batch_size = 16, shuffle = False, 
+                              collate_fn=collate_fn)
+    test_loader = DataLoader(test_dataset, batch_size = 16, shuffle = False,
+                             collate_fn = collate_fn)
     
     writer = SummaryWriter("runs/asl_lstm")
 
-    n_features = X_train.shape[2]
-    model = SimpleLSTM(n_features, len(actions))
+    n_features = X_train[0].shape[1]
+    model = SimpleLSTM(n_features, len(label_map))
+    model.feature_mean.copy_(feature_mean)
+    model.feature_std.copy_(feature_std)
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
     loss_fn = nn.CrossEntropyLoss()
     # model_path = f'simple_model_{get_timestamp()}.pt'
@@ -144,7 +255,7 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
     correct = 0
     count = 0
 
-    if checkpoint_path.exists():
+    if resume_training and checkpoint_path.exists():
         checkpoint = torch.load(checkpoint_path)
         model.load_state_dict(checkpoint["model_state"])
         optimizer.load_state_dict(checkpoint["optimizer_state"])
@@ -156,9 +267,6 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
         total_loss = checkpoint["total_loss"]
         correct = checkpoint["correct"]
         count = checkpoint["count"]
-
-        
-
 
     for epoch in range(start_epoch, epochs + 1):
         # Train: one pass over the training records
@@ -177,12 +285,14 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
         train_loader = DataLoader(
             train_dataset,
             batch_size = batch_size,
-            sampler = indices
+            sampler = indices,
+            collate_fn = collate_fn
         )
 
         for batch_idx, (x, lengths, y) in enumerate(train_loader):
-            if epoch == start_epoch and batch_idx < start_batch:
-                continue
+            if resume_training:
+                if epoch == start_epoch and batch_idx < start_batch:
+                    continue
             logits = model(x, lengths)
             loss = loss_fn(logits, y)
             optimizer.zero_grad()
@@ -191,19 +301,20 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
             total_loss += loss.item() * len(y)
             correct += (logits.argmax(dim=1) == y).sum().item()
             count += len(y)
-            checkpoint = {
-                "epoch" : epoch,
-                "batch" : batch_idx,
-                "model_state" : model.state_dict(),
-                "optimizer_state" : optimizer.state_dict(),
-                "best_accuracy" : best_accuracy,
-                "total_loss" : total_loss,
-                "correct" : correct,
-                "count" : count
-            }
-            temp_path = checkpoint_path.with_suffix(".tmp")
-            torch.save(checkpoint, temp_path)
-            temp_path.replace(checkpoint_path)
+            if resume_training:
+                checkpoint = {
+                    "epoch" : epoch,
+                    "batch" : batch_idx,
+                    "model_state" : model.state_dict(),
+                    "optimizer_state" : optimizer.state_dict(),
+                    "best_accuracy" : best_accuracy,
+                    "total_loss" : total_loss,
+                    "correct" : correct,
+                    "count" : count
+                }
+                temp_path = checkpoint_path.with_suffix(".tmp")
+                torch.save(checkpoint, temp_path)
+                temp_path.replace(checkpoint_path)
 
         train_loss = total_loss / count 
         train_acc = correct / count
@@ -236,26 +347,38 @@ def train(epochs=50, batch_size=32, learning_rate=0.001):
         start_epoch = epoch + 1
         start_batch = 0
 
-        checkpoint = {
-            "epoch" : start_epoch,
-            "batch" : -1,
-            "model_state" : model.state_dict(),
-            "optimizer_state" : optimizer.state_dict(),
-            "best_accuracy" : best_accuracy,
-            "total_loss" : 0.0,
-            "correct" : 0,
-            "count" : 0
-        }
+        if resume_training:
+            checkpoint = {
+                "epoch" : start_epoch,
+                "batch" : -1,
+                "model_state" : model.state_dict(),
+                "optimizer_state" : optimizer.state_dict(),
+                "best_accuracy" : best_accuracy,
+                "total_loss" : 0.0,
+                "correct" : 0,
+                "count" : 0
+            }
 
-        temp_path = checkpoint_path.with_suffix(".tmp")
-        torch.save(checkpoint, temp_path)
-        temp_path.replace(checkpoint_path)
+            temp_path = checkpoint_path.with_suffix(".tmp")
+            torch.save(checkpoint, temp_path)
+            temp_path.replace(checkpoint_path)
     writer.close()
     # print(f'Best test accuracy: {best_accuracy:.4f}, saved in {model_path}')
 
 
 if __name__ == '__main__':
-    train()
+    while True:
+        choice = input("Would you like to save the model during training?: y/n\n").lower().strip()
+            
+        if choice == "y":
+            resume_train = True
+            break
+        elif choice == "n":
+            resume_train = False
+            break 
+        else:
+            print("Invalid input. Please enter y or n.")
+    train(resume_training=resume_train)
     # parser = argparse.ArgumentParser(description='Train SimpleLSTM on the records in DATA_PATH.')
     # parser.add_argument('--epochs', type=int, default=50)
     # parser.add_argument('--batch-size', type=int, default=32)
