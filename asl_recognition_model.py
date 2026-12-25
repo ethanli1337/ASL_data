@@ -80,16 +80,16 @@ def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False
     video_dir = project_dir / "mp_data"
 
     # get all actions 
-    count1 = 0
+    # count1 = 0
     for subdir in sorted(video_dir.iterdir()):
         if subdir.is_dir():
             count = sum(1 for item in subdir.iterdir() if item.is_file())
-            if count >= 10:
+            if count >= 30:
                 for v in range(count):
                     actions.append(subdir.stem)
-        count1 += 1
-        if count1 == 20:
-            break
+        # count1 += 1
+        # if count1 == 20:
+        #     break
 
     actions = [re.sub(r'[\d_]+$','', action).strip() for action in actions]
     actions = [action.replace('7-seedSOUR', 'SOUR') for action in actions]
@@ -163,22 +163,24 @@ def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False
 
         return features
 
-    count1 = 0
+    # count1 = 0
     i = 0
     for subdir in sorted(video_dir.iterdir()):
             if subdir.is_dir():
                 count = sum(1 for item in subdir.iterdir() if item.is_file())
-                if count >= 10:
+                if count >= 30:
                     files = sorted(subdir.glob("*.npy"))
                     for file in files:
                         features = np.load(file)
+                        # Drop face; keep hands and body
+                        features = features[:, :258]
                         features = normalize_to_body(features)
                         X.append(torch.tensor(features, dtype=torch.float32))
                         y.append(label_map[actions[i]])
                         i += 1
-            count1 += 1
-            if count1 == 20:
-                break
+            # count1 += 1
+            # if count1 == 20:
+            #     break
     # for i, file in enumerate(files):
     #     features = np.load(file)
 
