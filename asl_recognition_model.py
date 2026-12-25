@@ -17,16 +17,23 @@ import numpy as np
 import torch
 from dotenv import load_dotenv
 from torch import nn
-from torch.nn.utils.rnn import pack_padded_sequence
+from torch.nn.utils.rnn import pack_padded_sequence, PackedSequence
 from torch.utils.data import TensorDataset, DataLoader
 from pathlib import Path
 from torch.nn.utils.rnn import pad_sequence
 from torch.utils.tensorboard import SummaryWriter
+from sklearn.model_selection import train_test_split
 
 # from SignDetect import DEVICE, get_timestamp, load_actions
 # from asl_data.train import KeypointDataset, collate, list_records, split_records
 
-from sklearn.model_selection import train_test_split
+def dropout_packed(packed, dropout):
+    return PackedSequence(
+        dropout(packed.data),
+        packed.batch_sizes,
+        packed.sorted_indices,
+        packed.unsorted_indices
+    )
 
 class SimpleLSTM(nn.Module):
     """LSTM 256 -> LSTM 256 -> LSTM 256 -> Dense 256 (ReLU) -> Dense 128 (ReLU) -> Dense n_classes.
@@ -46,20 +53,22 @@ class SimpleLSTM(nn.Module):
         self.dense2 = nn.Linear(256, 128)
         self.dense3 = nn.Linear(128, n_classes)  # logits; apply softmax outside
         self.relu = nn.ReLU()
+        self.dropout = nn.Dropout(p=0.5)
 
     def forward(self, x, lengths):
         x = (x - self.feature_mean) / self.feature_std
         packed = pack_padded_sequence(x, lengths.cpu(), batch_first=True, enforce_sorted=False)
         packed, _ = self.lstm1(packed)
+        packed = dropout_packed(packed, self.dropout)
         packed, _ = self.lstm2(packed)
+        packed = dropout_packed(packed, self.dropout)
         _, (h_n, _) = self.lstm3(packed)
         x = h_n[-1]  # last LSTM's hidden state at each video's last real frame
         x = self.relu(self.dense1(x))
         x = self.relu(self.dense2(x))
         return self.dense3(x)
 
-
-def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False):
+def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = False):
     actions = []
     load_dotenv()
     # data_path = os.getenv('DATA_PATH')
@@ -248,7 +257,7 @@ def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False
     model = SimpleLSTM(n_features, len(label_map))
     model.feature_mean.copy_(feature_mean)
     model.feature_std.copy_(feature_std)
-    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=0.05)
     loss_fn = nn.CrossEntropyLoss()
     # model_path = f'simple_model_{get_timestamp()}.pt'
     checkpoint_dir = project_dir / "checkpoints"
