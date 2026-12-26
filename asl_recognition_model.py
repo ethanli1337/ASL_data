@@ -71,7 +71,7 @@ class SimpleLSTM(nn.Module):
 
 n_epochs = 200
 
-def train(epochs=n_epochs, batch_size=32, learning_rate=0.001, resume_training = False):
+def train(epochs=n_epochs, batch_size=32, learning_rate=0.001, save_training = False, resume_training = False):
     actions = []
     load_dotenv()
     # data_path = os.getenv('DATA_PATH')
@@ -277,7 +277,7 @@ def train(epochs=n_epochs, batch_size=32, learning_rate=0.001, resume_training =
     correct = 0
     count = 0
 
-    if resume_training and checkpoint_path.exists():
+    if save_training and checkpoint_path.exists():
         checkpoint = torch.load(checkpoint_path)
         if checkpoint["epoch"] < n_epochs:
             model.load_state_dict(checkpoint["model_state"])
@@ -315,7 +315,7 @@ def train(epochs=n_epochs, batch_size=32, learning_rate=0.001, resume_training =
         )
 
         for batch_idx, (x, lengths, y) in enumerate(train_loader):
-            if resume_training:
+            if save_training:
                 if epoch == start_epoch and batch_idx < start_batch:
                     continue
             logits = model(x, lengths)
@@ -326,7 +326,7 @@ def train(epochs=n_epochs, batch_size=32, learning_rate=0.001, resume_training =
             total_loss += loss.item() * len(y)
             correct += (logits.argmax(dim=1) == y).sum().item()
             count += len(y)
-            if resume_training:
+            if save_training:
                 checkpoint = {
                     "epoch" : epoch,
                     "batch" : batch_idx,
@@ -372,7 +372,7 @@ def train(epochs=n_epochs, batch_size=32, learning_rate=0.001, resume_training =
         start_epoch = epoch + 1
         start_batch = 0
 
-        if resume_training:
+        if save_training:
             checkpoint = {
                 "epoch" : start_epoch,
                 "batch" : -1,
@@ -393,17 +393,26 @@ def train(epochs=n_epochs, batch_size=32, learning_rate=0.001, resume_training =
 
 if __name__ == '__main__':
     while True:
-        choice = input("Would you like to save the model during training?: y/n\n").lower().strip()
+        choice = input("Would you like to save the model during training? (y/n): \n").lower().strip()
             
         if choice == "y":
-            resume_train = True
+            save_train = True
             break
         elif choice == "n":
-            resume_train = False
+            save_train = False
             break 
         else:
             print("Invalid input. Please enter y or n.")
-    train(resume_training=resume_train)
+
+    while True:
+        resume_choice = input(
+        "Would you like to resume training from a previous checkpoint? (y/n): "
+        ).lower().strip()
+
+        if resume_choice in ("y", "n"):
+            break
+        print("Invalid input. Please enter y or n.")
+    train(save_training=save_train, resume_training=(resume_choice=="y"))
     # parser = argparse.ArgumentParser(description='Train SimpleLSTM on the records in DATA_PATH.')
     # parser.add_argument('--epochs', type=int, default=50)
     # parser.add_argument('--batch-size', type=int, default=32)
