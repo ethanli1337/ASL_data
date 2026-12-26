@@ -68,7 +68,10 @@ class SimpleLSTM(nn.Module):
         x = self.relu(self.dense2(x))
         return self.dense3(x)
 
-def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = False):
+
+n_epochs = 200
+
+def train(epochs=n_epochs, batch_size=32, learning_rate=0.001, resume_training = False):
     actions = []
     load_dotenv()
     # data_path = os.getenv('DATA_PATH')
@@ -265,6 +268,7 @@ def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = Fals
     checkpoint_path = checkpoint_dir / "latest_checkpoint.pth"
     best_model_path = checkpoint_dir / "best_model.pth"
 
+  
     start_epoch = 1
     start_batch = 0 
     best_accuracy = 0.0
@@ -275,16 +279,19 @@ def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = Fals
 
     if resume_training and checkpoint_path.exists():
         checkpoint = torch.load(checkpoint_path)
-        model.load_state_dict(checkpoint["model_state"])
-        optimizer.load_state_dict(checkpoint["optimizer_state"])
+        if checkpoint["epoch"] < n_epochs:
+            model.load_state_dict(checkpoint["model_state"])
+            optimizer.load_state_dict(checkpoint["optimizer_state"])
 
-        start_epoch = checkpoint["epoch"]
-        start_batch = checkpoint["batch"] + 1
-        best_accuracy = checkpoint["best_accuracy"]
+            start_epoch = checkpoint["epoch"]
+            start_batch = checkpoint["batch"] + 1
+            best_accuracy = checkpoint["best_accuracy"]
 
-        total_loss = checkpoint["total_loss"]
-        correct = checkpoint["correct"]
-        count = checkpoint["count"]
+            total_loss = checkpoint["total_loss"]
+            correct = checkpoint["correct"]
+            count = checkpoint["count"]
+        else:
+            print("Previous training is already complete. Starting new run...")
 
     for epoch in range(start_epoch, epochs + 1):
         # Train: one pass over the training records
