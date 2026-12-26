@@ -274,9 +274,13 @@ def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = Fals
     count = 0
 
     if checkpoint_path.exists() and start_fresh_when_finished:
-        checkpoint_path.unlink()
+        checkpoint = torch.load(checkpoint_path)
+        if checkpoint["epoch"] > epochs:
+            checkpoint_path.unlink()
 
     if resume_training and checkpoint_path.exists():
+        if not checkpoint_path.exists():
+            raise FileNotFoundError("No checkpoint found to resume training.")
         checkpoint = torch.load(checkpoint_path)
         model.load_state_dict(checkpoint["model_state"])
         optimizer.load_state_dict(checkpoint["optimizer_state"])
