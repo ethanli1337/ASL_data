@@ -53,7 +53,7 @@ class SimpleLSTM(nn.Module):
         self.dense2 = nn.Linear(256, 128)
         self.dense3 = nn.Linear(128, n_classes)  # logits; apply softmax outside
         self.relu = nn.ReLU()
-        self.dropout = nn.Dropout(p=0.5)
+        self.dropout = nn.Dropout(p=0.25)
 
     def forward(self, x, lengths):
         x = (x - self.feature_mean) / self.feature_std
@@ -279,8 +279,6 @@ def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = Fals
             checkpoint_path.unlink()
 
     if resume_training and checkpoint_path.exists():
-        if not checkpoint_path.exists():
-            raise FileNotFoundError("No checkpoint found to resume training.")
         checkpoint = torch.load(checkpoint_path)
         model.load_state_dict(checkpoint["model_state"])
         optimizer.load_state_dict(checkpoint["optimizer_state"])
