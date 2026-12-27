@@ -12,6 +12,7 @@ Run it to train on the records in DATA_PATH (.env):
 import argparse
 import os
 import re
+import time
 
 import numpy as np
 import torch
@@ -338,7 +339,14 @@ def train(epochs=125, batch_size=32, learning_rate=0.001, resume_training = Fals
                 }
                 temp_path = checkpoint_path.with_suffix(".tmp")
                 torch.save(checkpoint, temp_path)
-                temp_path.replace(checkpoint_path)
+                for attempt in range(5):
+                    try:
+                        temp_path.replace(checkpoint_path)
+                        break 
+                    except PermissionError:
+                        if attempt == 4:
+                            raise 
+                        time.sleep(0.5)
 
         train_loss = total_loss / count 
         train_acc = correct / count
@@ -386,7 +394,15 @@ def train(epochs=125, batch_size=32, learning_rate=0.001, resume_training = Fals
 
             temp_path = checkpoint_path.with_suffix(".tmp")
             torch.save(checkpoint, temp_path)
-            temp_path.replace(checkpoint_path)
+            for attempt in range(5):
+                try:
+                    temp_path.replace(checkpoint_path)
+                    break 
+                except PermissionError:
+                    if attempt == 4:
+                        raise 
+                    time.sleep(0.5)
+
     writer.close()
     # print(f'Best test accuracy: {best_accuracy:.4f}, saved in {model_path}')
 
