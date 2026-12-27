@@ -47,11 +47,11 @@ class SimpleLSTM(nn.Module):
         super().__init__()
         self.register_buffer("feature_mean", torch.zeros(n_features))
         self.register_buffer("feature_std", torch.ones(n_features))
-        self.lstm1 = nn.LSTM(n_features, 256, batch_first=True)
-        self.lstm2 = nn.LSTM(256, 256, batch_first=True)
-        self.lstm3 = nn.LSTM(256, 256, batch_first=True)
-        self.dense1 = nn.Linear(256, 256)
-        self.dense2 = nn.Linear(256, 128)
+        self.lstm1 = nn.LSTM(n_features, 128, batch_first=True)
+        self.lstm2 = nn.LSTM(128, 128, batch_first=True)
+        # self.lstm3 = nn.LSTM(256, 256, batch_first=True)
+        self.dense1 = nn.Linear(128, 128)
+        self.dense2 = nn.Linear(128, 128)
         self.dense3 = nn.Linear(128, n_classes)  # logits; apply softmax outside
         self.relu = nn.ReLU()
         self.dropout = nn.Dropout(p=0.25)
@@ -61,15 +61,15 @@ class SimpleLSTM(nn.Module):
         packed = pack_padded_sequence(x, lengths.cpu(), batch_first=True, enforce_sorted=False)
         packed, _ = self.lstm1(packed)
         packed = dropout_packed(packed, self.dropout)
-        packed, _ = self.lstm2(packed)
-        packed = dropout_packed(packed, self.dropout)
-        _, (h_n, _) = self.lstm3(packed)
+        _, (h_n,_) = self.lstm2(packed)
+        # packed = dropout_packed(packed, self.dropout)
+        # _, (h_n, _) = self.lstm3(packed)
         x = h_n[-1]  # last LSTM's hidden state at each video's last real frame
         x = self.relu(self.dense1(x))
         x = self.relu(self.dense2(x))
         return self.dense3(x)
 
-def train(epochs=125, batch_size=32, learning_rate=0.001, resume_training = False, start_fresh_when_finished = False):
+def train(epochs=40, batch_size=32, learning_rate=0.001, resume_training = False, start_fresh_when_finished = False):
     actions = []
     load_dotenv()
     # data_path = os.getenv('DATA_PATH')
@@ -90,16 +90,16 @@ def train(epochs=125, batch_size=32, learning_rate=0.001, resume_training = Fals
     video_dir = project_dir / "mp_data"
 
     # get all actions 
-    # count1 = 0
+    count1 = 0
     for subdir in sorted(video_dir.iterdir()):
         if subdir.is_dir():
             count = sum(1 for item in subdir.iterdir() if item.is_file())
             if count >= 30:
                 for v in range(count):
                     actions.append(subdir.stem)
-        # count1 += 1
-        # if count1 == 20:
-        #     break
+        count1 += 1
+        if count1 == 20:
+            break
 
     actions = [re.sub(r'[\d_]+$','', action).strip() for action in actions]
     actions = [action.replace('7-seedSOUR', 'SOUR') for action in actions]
@@ -173,7 +173,7 @@ def train(epochs=125, batch_size=32, learning_rate=0.001, resume_training = Fals
 
         return features
 
-    # count1 = 0
+    count1 = 0
     i = 0
     for subdir in sorted(video_dir.iterdir()):
         if subdir.is_dir():
@@ -188,9 +188,9 @@ def train(epochs=125, batch_size=32, learning_rate=0.001, resume_training = Fals
                     X.append(torch.tensor(features, dtype=torch.float32))
                     y.append(label_map[actions[i]])
                     i += 1
-            # count1 += 1
-            # if count1 == 20:
-            #     break
+            count1 += 1
+            if count1 == 20:
+                break
     # for i, file in enumerate(files):
     #     features = np.load(file)
 
