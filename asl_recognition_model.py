@@ -68,7 +68,7 @@ class SimpleLSTM(nn.Module):
         x = self.relu(self.dense2(x))
         return self.dense3(x)
 
-def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = False, start_fresh_when_finished = False):
+def train(epochs=125, batch_size=32, learning_rate=0.001, resume_training = False, start_fresh_when_finished = False):
     actions = []
     load_dotenv()
     # data_path = os.getenv('DATA_PATH')
@@ -175,18 +175,18 @@ def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = Fals
     # count1 = 0
     i = 0
     for subdir in sorted(video_dir.iterdir()):
-            if subdir.is_dir():
-                count = sum(1 for item in subdir.iterdir() if item.is_file())
-                if count >= 30:
-                    files = sorted(subdir.glob("*.npy"))
-                    for file in files:
-                        features = np.load(file)
-                        # Drop face; keep hands and body
-                        features = features[:, :258]
-                        features = normalize_to_body(features)
-                        X.append(torch.tensor(features, dtype=torch.float32))
-                        y.append(label_map[actions[i]])
-                        i += 1
+        if subdir.is_dir():
+            count = sum(1 for item in subdir.iterdir() if item.is_file())
+            if count >= 30:
+                files = sorted(subdir.glob("*.npy"))
+                for file in files:
+                    features = np.load(file)
+                    # Drop face; keep hands and body
+                    features = features[:, :258]
+                    features = normalize_to_body(features)
+                    X.append(torch.tensor(features, dtype=torch.float32))
+                    y.append(label_map[actions[i]])
+                    i += 1
             # count1 += 1
             # if count1 == 20:
             #     break
@@ -275,7 +275,7 @@ def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = Fals
 
     if checkpoint_path.exists() and start_fresh_when_finished:
         checkpoint = torch.load(checkpoint_path)
-        if checkpoint["epoch"] > epochs:
+        if checkpoint["target_epochs"] != epochs or checkpoint["epoch"] > epochs:
             checkpoint_path.unlink()
 
     if resume_training and checkpoint_path.exists():
@@ -333,7 +333,8 @@ def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = Fals
                     "best_accuracy" : best_accuracy,
                     "total_loss" : total_loss,
                     "correct" : correct,
-                    "count" : count
+                    "count" : count,
+                    "target_epochs" : epochs
                 }
                 temp_path = checkpoint_path.with_suffix(".tmp")
                 torch.save(checkpoint, temp_path)
@@ -379,7 +380,8 @@ def train(epochs=100, batch_size=32, learning_rate=0.001, resume_training = Fals
                 "best_accuracy" : best_accuracy,
                 "total_loss" : 0.0,
                 "correct" : 0,
-                "count" : 0
+                "count" : 0,
+                "target_epochs" : epochs
             }
 
             temp_path = checkpoint_path.with_suffix(".tmp")
