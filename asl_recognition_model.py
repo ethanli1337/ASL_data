@@ -14,6 +14,7 @@ import os
 import re
 import time
 
+
 import numpy as np
 import torch
 from dotenv import load_dotenv
@@ -173,6 +174,29 @@ def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False
 
         return features
 
+    def normalize_hands(features):
+        features = features.copy()
+
+        hands = features[:, :126].reshape(-1, 2, 21, 3)
+
+        wrist = hands[:, :, :1, :]
+
+        hands = hands - wrist 
+
+        hand_size = np.linalg.norm(
+            hands[:, :, 9, :],
+            axis=-1,
+            keepdims=True
+        )
+
+        hand_size = np.maximum(hand_size, 1e-6)
+
+        hands = hands / hand_size[:, :, None, :]
+
+        features[:, :126] = hands.reshape(-1, 126)
+
+        return features
+
     count1 = 0
     i = 0
     for subdir in sorted(video_dir.iterdir()):
@@ -185,6 +209,12 @@ def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False
                     # Drop face; keep hands and body
                     features = features[:, :258]
                     features = normalize_to_body(features)
+
+                    body_features = features.copy()
+
+                    hand_features = normalize_hands(features)[:,:126]
+
+                    features = np.concatenate((body_features, hand_features), axis=1)
 
                     velocity = np.zeros_like(features)
                     velocity[1:] = features[1:] - features[:-1]
