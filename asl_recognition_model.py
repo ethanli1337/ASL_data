@@ -69,7 +69,7 @@ class SimpleLSTM(nn.Module):
         x = self.relu(self.dense2(x))
         return self.dense3(x)
 
-def train(epochs=40, batch_size=32, learning_rate=0.001, resume_training = False, start_fresh_when_finished = False):
+def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False, start_fresh_when_finished = False):
     actions = []
     load_dotenv()
     # data_path = os.getenv('DATA_PATH')
@@ -185,6 +185,12 @@ def train(epochs=40, batch_size=32, learning_rate=0.001, resume_training = False
                     # Drop face; keep hands and body
                     features = features[:, :258]
                     features = normalize_to_body(features)
+
+                    velocity = np.zeros_like(features)
+                    velocity[1:] = features[1:] - features[:-1]
+
+                    features = np.concatenate((features, velocity), axis=1)
+
                     X.append(torch.tensor(features, dtype=torch.float32))
                     y.append(label_map[actions[i]])
                     i += 1
