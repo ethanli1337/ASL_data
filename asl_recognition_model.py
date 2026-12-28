@@ -210,11 +210,9 @@ def train(epochs=50, batch_size=32, learning_rate=0.001, resume_training = False
                     features = features[:, :258]
                     features = normalize_to_body(features)
 
-                    body_features = features.copy()
-
                     hand_features = normalize_hands(features)[:,:126]
 
-                    features = np.concatenate((body_features, hand_features), axis=1)
+                    features = np.concatenate((features, hand_features), axis=1)
 
                     velocity = np.zeros_like(features)
                     velocity[1:] = features[1:] - features[:-1]
