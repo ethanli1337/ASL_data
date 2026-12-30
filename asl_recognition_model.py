@@ -29,6 +29,9 @@ from sklearn.model_selection import train_test_split
 # from SignDetect import DEVICE, get_timestamp, load_actions
 # from asl_data.train import KeypointDataset, collate, list_records, split_records
 
+seed=42
+torch.manual_seed(seed)
+
 def dropout_packed(packed, dropout):
     return PackedSequence(
         dropout(packed.data),
