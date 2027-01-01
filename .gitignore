@@ -11,6 +11,7 @@ mp_data/
 mp_data1/
 checkpoints/
 runs/
+data/
 
 # Virtual environments
 .venv
