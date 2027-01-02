@@ -3,6 +3,7 @@ import torch.nn as nn
 import numpy as np
 from torch.utils.data import TensorDataset, DataLoader
 from datasets import load_from_disk
+import pandas as pd
 
 seed = 42
 torch.manual_seed(seed)
@@ -17,7 +18,7 @@ class ASL_CNN(nn.Module):
         self.pool = nn.MaxPool2d(2, 2)
 
         self.fc1 = nn.Linear(64 * 7 * 7, 128)
-        self.fc2 = nn.Linear(128, 347)
+        self.fc2 = nn.Linear(128, 24)
 
     def forward(self, x):
         x = self.pool(torch.relu(self.conv1(x)))
@@ -32,10 +33,8 @@ class ASL_CNN(nn.Module):
 
 model = ASL_CNN()
 
-
-
-train_dataset = load_from_disk("data/train")
-test_dataset = load_from_disk("data/test")
+train_dataset = pd.read_csv("data/archive/sign_mnist_train.csv")
+test_dataset = pd.read_csv("data/archive/sign_mnist_test.csv")
 
 X_train = np.array([np.array(img) for img in train_dataset["image"]])
 y_train = np.array(train_dataset["label"])
@@ -64,7 +63,7 @@ test_loader = DataLoader(test_data, batch_size=64, shuffle=False)
 criterion = nn.CrossEntropyLoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
-num_epochs = 10
+num_epochs = 20
 
 for epoch in range(num_epochs):
     model.train()
@@ -83,19 +82,21 @@ for epoch in range(num_epochs):
 
     avg_loss = running_loss / len(train_loader)
 
-    print(f"Epoch {epoch + 1}/[{num_epochs}], Loss: {avg_loss:.4f}")
+    print(f"Epoch {epoch + 1}/{num_epochs}, Loss: {avg_loss:.4f}")
 
-model.eval()
-correct = 0
-total = 0
+# model.eval()
+# correct = 0
+# total = 0
 
-with torch.no_grad():
-    for images, labels in test_loader:
-        outputs = model(images)
-        predictions = outputs.argmax(dim=1)
+# with torch.no_grad():
+#     for images, labels in test_loader:
+#         outputs = model(images)
+#         predictions = outputs.argmax(dim=1)
 
-        total += labels.size(0)
-        correct += (predictions == labels).sum().item()
+#         total += labels.size(0)
+#         correct += (predictions == labels).sum().item()
 
-accuracy = 100 * correct / total
-print(f"Test Accuracy: {accuracy:.2f}%")
+# accuracy = 100 * correct / total
+# print(f"Test Accuracy: {accuracy:.2f}%")
+
+print(train_dataset.features["label"].int2str(250))
